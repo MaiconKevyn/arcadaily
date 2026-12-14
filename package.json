@@ -1,0 +1,15 @@
+{
+  "name": "arcadaily",
+  "version": "0.1.1",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "preview": "node scripts/preview.js",
+    "test:ui": "node tests/smoke.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright-core": "1.66.0"
+  }
+}
