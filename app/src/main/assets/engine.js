@@ -1,6 +1,7 @@
 import { calendar } from './boards.js';
 
-export const titles = ['Echo','Solo','Mosaic','Prism','Pulse'];
+export const originalTitles = ['Echo','Solo','Mosaic','Prism','Pulse'];
+export const titles = [...originalTitles,'Memória','Palavra'];
 export const cells = n => Array.from({length:n}, (_,i)=>i);
 export const countBits = v => v.toString(2).split('1').length-1;
 export const dayKey = (date=new Date()) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');

@@ -1,7 +1,8 @@
 import {chromium} from 'playwright-core';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
-import {titles,uniqueIndex,cells} from '../app/src/main/assets/engine.js';
+import {exerciseTables} from './tables.js';
+import {originalTitles,uniqueIndex,cells} from '../app/src/main/assets/engine.js';
 import {solutions} from '../app/src/main/assets/puzzles.js';
 import {prepare,createRun} from '../app/src/main/assets/session.js';
 
@@ -70,7 +71,7 @@ try{
   else await p.reload();
   await click('[data-select=endless]');
   const history=(await data()).history;
-  for(const game of titles){
+  for(const game of originalTitles){
     await click('.tile.'+game);
     await step(game,true);
     await wait('.instruction:not(.earned)');
@@ -107,6 +108,7 @@ try{
     }
     console.log('Level 22: 7×7 Echo, 6×6 Solo, 8 mirrors and 6 pieces solved');
   }
+  await exerciseTables(p);
   assert.deepEqual(errors,[]);
 }catch(e){console.log(await p.evaluate(()=>document.body.innerText),errors);throw e}
 finally{await browser.close()}

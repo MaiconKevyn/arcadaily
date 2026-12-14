@@ -1,7 +1,10 @@
 import {cells,sortedShape,trace} from './engine.js';
+import {tableBoard} from './table.js';
 import {icon} from './icons.js';
 import {modeNames,total,multiplier,rules} from './session.js';
 export const help={
+ Memória:'Vire duas cartas. Um par vale um ponto e dá outra jogada. Se errar, a vez passa ao bot. São 11 pares. O bot só lembra cartas já vistas. Sozinho, encontre todos os pares com até 11 erros.',
+ Palavra:'Descubra a palavra em seis tentativas de cinco letras. Digite sem acentos e use C para Ç. A dica revela uma posição e reduz os pontos. Palpites repetidos ou fora da lista não gastam tentativas.',
  Echo:'Memorize os blocos azuis. Quando apagarem, toque nas mesmas casas, em qualquer ordem. Refaça o padrão inteiro para passar. A rapidez dá pontos extras, mas você pode terminar sem o bônus. O contorno azul mostra casas esquecidas.',
  Solo:'Toque no único símbolo que aparece uma vez antes de acabar o tempo. Os demais aparecem duas ou três vezes. Observe também o miolo de cada forma.',
  Mosaic:'Arraste cada peça ou selecione-a e toque no destino do bloco marcado. Evite as casas com ×. Desfazer devolve a peça, mas a jogada conta. A dica mostra um encaixe possível ou sugere desfazer.',
@@ -9,6 +12,12 @@ export const help={
  Pulse:'Toque em Iniciar. Aperte de novo quando o marcador branco cruzar a faixa verde. O centro dourado vale um Perfeito. As próximas passagens começam sozinhas.'
 };
 export function instructions(r){
+ if(r.game==='Memória'||r.game==='Palavra'){
+   const word=r.game==='Palavra';
+   const legend=word?'<div class="legend"><b data-mark="2">Lugar certo</b><b data-mark="1">Outro lugar</b><b data-mark="0">Ausente</b></div>':'';
+   const goal=word?'Descubra a palavra':'Vença a partida';
+   return '<p>'+help[r.game]+'</p>'+legend+(r.mode==='practice'?'':'<p>'+goal+(r.mode==='daily'?' para ganhar uma estrela.':' para avançar. Uma derrota custa uma vida.')+'</p>');
+ }
  const puzzle=['Mosaic','Prism'].includes(r.game);
  const goal=r.mode==='endless'?'Três vidas. '+(puzzle?'Uma dica por fase. Exceder o limite de jogadas custa uma vida. ':'Cada erro custa uma vida. ')+
    'A cada três acertos seguidos, o multiplicador aumenta até ×4.':
@@ -19,6 +28,7 @@ export function instructions(r){
 }
 const names=['Triângulo','Círculo','Quadrado','Estrela','Hexágono','Coração','Losango','Cruz','Lua','Flor'];
 export function scoreText(game,r){
+ if(r.summary)return r.summary;
  if(!r.low)return r.score+'/'+r.max+(r.puzzle?' perfeitos':' acertos');
  return r.score+(game==='Prism'?' giros':' colocações');
 }
@@ -81,6 +91,7 @@ export function statusLine(r,b){
    if(r.mode!=='endless'&&r.moves===1)return '1 '+unit.slice(0,-1);
    return r.moves+(r.mode==='endless'?' / '+b.limit:'')+' '+unit;
  }
+ if(r.game==='Memória'||r.game==='Palavra')return r.mode==='endless'?'Nível '+r.level:'';
  if(r.mode!=='endless')return 'Rodada '+(r.round+1)+' / '+total(r);
  return 'Nível '+r.level;
 }
@@ -93,6 +104,9 @@ export function drawGame(run,data,brand,sound,best){
  const hint=button('hint','Dica',icon('idea'));
  let instruction,play,tools;
  switch(game){
+ case 'Memória':
+ case 'Palavra':
+  ({instruction,play,tools}=tableBoard(run));break;
  case 'Echo':
   instruction='Memorize '+data.row.length+' casas';
   play='<div class="keys echo-grid">'+cells(data.size**2).map(i=>cell(i)).join('')+'</div>';
@@ -119,10 +133,11 @@ export function drawGame(run,data,brand,sound,best){
  const progress=infinite?'<div class="hearts" aria-label="'+run.lives+' vidas">'+hearts(run.lives)+'</div>':
   '<div class="rounds">'+cells(total(run)).map(i=>'<b class="'+(i===run.round?'now':i<run.round?(run.hits[i]?'ok':'fail'):'')+'"></b>').join('')+'</div>';
  const puzzle=game==='Prism'||game==='Mosaic';
- const target=infinite?best:run.legacy?'—':rules.stars[game]+' / '+total(run);
+ const table=game==='Memória'||game==='Palavra';
+ const target=infinite?best:run.legacy?'—':table?(game==='Memória'?'Vencer':'Acertar'):rules.stars[game]+' / '+total(run);
  return '<div class="page play '+game+'" style="--side:'+data.size+'"><header class="beach">'+button('home','Início',icon('back'))+brand+button('pause','Pausar',icon('pause'))+
-  '<div class="game-name"><h1>'+game+'</h1><div class="sub">'+statusLine(run,data)+'</div></div>'+
-  '<div class="progress">'+(infinite&&puzzle?'<span>Nível '+run.level+'</span>':'')+progress+'</div></header>'+
+  '<div class="game-name"><h1>'+(game==='Palavra'?'Encontre a palavra':game)+'</h1><div class="sub">'+(game==='Palavra'?'':statusLine(run,data))+'</div></div>'+
+  '<div class="progress">'+(infinite&&(puzzle||game==='Palavra')?'<span>Nível '+run.level+'</span>':'')+progress+'</div></header>'+
   '<div class="hud"><div><small>Pontos</small><strong id="points">'+run.points+'</strong></div>'+
   '<div><small>Combo</small><strong id="combo">'+run.combo+' · ×'+multiplier(run.combo)+'</strong></div>'+
   '<div><small>'+icon(infinite?'cup':'star')+(infinite?'Recorde':'Meta')+'</small><strong id="best">'+target+'</strong></div></div>'+

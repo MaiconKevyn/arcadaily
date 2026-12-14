@@ -22,20 +22,20 @@ try{
       await p.locator('.tile.'+game).click();
       await p.waitForSelector('.arena');
       const dims=await p.evaluate(()=>{
-        const elements=[...document.querySelectorAll('.brand,.sub,.progress,.hud,.instruction,.arena,.tools,footer,.tray,.piece,.round,.shape,.pulse-btn')];
+        const elements=[...document.querySelectorAll('.brand,.sub,.progress,.hud,.instruction,.arena,.tools,footer,.tray,.piece,.round,.shape,.pulse-btn,[data-flip],[data-type],.guess,.versus')];
         const cut=elements.filter(el=>{
           const r=el.getBoundingClientRect();
           return r.x<-.1||r.y<-.1||r.right>innerWidth+.1||r.bottom>innerHeight+.1||el.scrollWidth>el.clientWidth+2;
         }).map(el=>el.className);
         const bounds=sel=>document.querySelector(sel).getBoundingClientRect();
-        const size=bounds('button[data-cell],.pulse-btn').width;
+        const size=bounds('button[data-cell],.pulse-btn,[data-flip],[data-type]').width;
         const overlap=bounds('.instruction').bottom>bounds('.tray').top+1||bounds('.tray').bottom>bounds('.tools').top+1||
           bounds('.brand').bottom>bounds('.game-name').top+1;
         return {size,cut,overlap};
       });
       assert.deepEqual(dims.cut,[],game+' clipped at '+width+'×'+height);
       assert.equal(dims.overlap,false,game+' overlap at '+width+'×'+height);
-      assert.ok(dims.size>=39);
+      assert.ok(dims.size>=(game==='Palavra'?27:39),game+' tap width '+dims.size);
       sizes.push(Math.floor(dims.size));
       if(process.env.ARC_SCREENSHOTS&&width===393)await p.screenshot({path:process.env.ARC_SCREENSHOTS+'/'+game+'-late.png'});
       await p.locator('[data-act=home]').click();

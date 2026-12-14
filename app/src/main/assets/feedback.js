@@ -1,5 +1,6 @@
 // Original two-layer voices, one interactive Web Audio context, no network or samples.
 const voices={
+  Memória:[554.37,'sine',2.03,.145],Palavra:[440,'triangle',2.49,.096],
   Echo:[392,'sine',2.01,.28],Solo:[523.25,'triangle',1.5,.12],
   Mosaic:[261.63,'triangle',3.2,.105],Prism:[493.88,'sine',2.99,.32],
   Pulse:[329.63,'triangle',2,.15],menu:[369.99,'sine',1.5,.11]
@@ -13,6 +14,31 @@ export const cues={
   record:[[4,7,12,16,19],.076,.092],victory:[[0,7,12,16],.088,.086],
   defeat:[[7,4,0,-5],.095,.07]
 };
+// [start Hz, end Hz, duration, level, noise mix]. Short paper taps,
+// a rolling deal, a rising double chime and per-letter confirmation.
+export const effects={
+  deal:[515,630,.069,.080,.06],flip:[2300,810,.047,.09,.64],botFlip:[2090,770,.045,.084,.61],
+  returnCards:[1580,570,.06,.067,.53],pair:[597,1180,.172,.125,.08],
+  type:[2020,1250,.034,.076,.64],erase:[1540,800,.038,.074,.62],
+  confirmWord:[1850,1190,.095,.117,.18],invalid:[320,178,.13,.079,.05],
+  letter0:[337,312,.052,.035,.07],letter1:[510,550,.067,.044,.04],letter2:[720,836,.086,.053,.03]
+};
+function playEffect(ctx,master,event,at){
+  const [start,end,length,level,mix]=effects[event];
+  const buffer=ctx.createBuffer(1,Math.ceil(ctx.sampleRate*length),ctx.sampleRate);
+  const samples=buffer.getChannelData(0);
+  let phase=0,prev=0;
+  for(let i=0;i<samples.length;i++){
+    const t=i/ctx.sampleRate,u=i/samples.length;
+    const envelope=Math.min(1,t/.0016)*Math.exp(-u*(event==='deal'?3:5))*(1-u*u);
+    const hz=start+(end-start)*(event==='pair'?Math.min(1,u*2.6):u);
+    phase+=2*Math.PI*hz/ctx.sampleRate;
+    const noise=Math.random()*2-1;
+    samples[i]=envelope*level*((1-mix)*(Math.sin(phase)+.23*Math.sin(phase*2.01))+mix*(noise-prev));
+    prev=noise;
+  }
+  const src=ctx.createBufferSource();src.buffer=buffer;src.connect(master);src.start(at);
+}
 export function createFeedback(settings){
   let ctx,master,turn=0,lastTap=-Infinity;
   function unlock(){
@@ -29,12 +55,12 @@ export function createFeedback(settings){
     if(master)master.gain.setTargetAtTime(settings.sound?.9:0,ctx.currentTime,.006);
   }
   function vibrate(event){
-    if(!settings.haptic||['level','recall','start'].includes(event))return;
+    if(!settings.haptic||['level','recall','start','deal','botFlip','returnCards','letter0','letter1','letter2'].includes(event))return;
     const now=performance.now();
     if(now-lastTap<48)return;
     lastTap=now;
     const type=event==='miss'||event==='defeat'?2:
-      ['perfect','record','victory','complete','combo'].includes(event)?1:0;
+      ['pair','perfect','record','victory','complete','combo'].includes(event)?1:0;
     try{
       if(window.Device?.feedback)window.Device.feedback(type);
       else if(window.Device?.tap)window.Device.tap();
@@ -46,6 +72,10 @@ export function createFeedback(settings){
     if(!settings.sound)return;
     unlock();
     if(!ctx)return;
+    if(effects[event]){
+      playEffect(ctx,master,event,ctx.currentTime+wait+.002);
+      return;
+    }
     const [base,wave,harmonic,decay]=voices[r.game]||voices.menu;
     const [notes,spacing,volume]=cues[event];
     const shift=event==='select'?[0,2,4,7][turn++%4]:

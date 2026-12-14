@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {banks} from '../app/src/main/assets/banks.js';
-import {cells,dayNumber,trace,uniqueIndex,countBits,titles,start} from '../app/src/main/assets/engine.js';
+import {cells,dayNumber,trace,uniqueIndex,countBits,titles,originalTitles,start} from '../app/src/main/assets/engine.js';
 import {stage,circuits,difficulty,precision} from '../app/src/main/assets/difficulty.js';
 import {solutions} from '../app/src/main/assets/puzzles.js';
 import {createRun,settle,finishRun,prepare,recover,multiplier,puzzleGrade} from '../app/src/main/assets/session.js';
@@ -126,7 +126,7 @@ test('Shared scoring, combo cap and reset, three lives, record and retry isolati
 });
 test('Recovery maintains the previous daily identity, state and best score',()=>{
  const state=fresh();
- for(const game of titles){
+ for(const game of originalTitles){
    const old=start(game,key);
    if(game==='Echo')old.picks=[2];
    const upgraded=recover(old);

@@ -1,6 +1,6 @@
 # Arcadaily · Clube Solar
 
-Aplicativo Android offline com cinco jogos. A interface em português usa uma WebView local e o mesmo código roda no navegador. O aplicativo não pede permissão de internet, login ou serviços externos. Sons sintetizados, ilustrações, fonte Fredoka e calendário ficam no pacote.
+Aplicativo Android offline com sete jogos. A interface em português usa uma WebView local e o mesmo código roda no navegador. O aplicativo não pede permissão de internet, login ou serviços externos. Sons sintetizados, ilustrações, fonte Fredoka e calendário ficam no pacote.
 
 ## Instalar com o Obtainium
 
@@ -26,11 +26,25 @@ No **Diário**, termine o circuito para registrar o dia. A estrela depende do de
 
 | Jogo | Objetivo | Estrela |
 | --- | --- | --- |
+| Memória | Encontre os 11 pares. Quem acerta joga novamente. | Vença o bot ou termine sozinho com até 11 erros |
+| Palavra | Descubra uma palavra brasileira de cinco letras em até seis tentativas. | Acerte a palavra |
 | Echo | Memorize as casas e reproduza o padrão em qualquer ordem. A rapidez rende bônus. | 5 de 6 padrões completos |
 | Solo | Encontre o único símbolo que aparece uma vez antes que o tempo acabe. Os demais formam pares ou trios. | 6 de 8 |
 | Mosaic | Arraste as peças ou selecione uma e toque no destino do bloco marcado. Evite as casas com ×. | 2 de 3 tabuleiros sem recolocações ou dicas |
 | Prism | Acenda todas as estrelas e chegue ao portal verde. | 2 de 3 soluções no mínimo de giros, sem dicas |
 | Pulse | Inicie e toque quando o marcador atravessar a faixa verde. O centro dourado vale mais. | 9 de 12 |
+
+### Memória
+
+Escolha **Fácil**, **Médio** ou **Difícil** e toque em **Jogar contra o bot**. A partida começa com você. A cor do tabuleiro e o placar indicam a vez. Cada par vale um ponto. Um erro passa a vez. Para mudar o adversário, abra **Pausa → Reiniciar**. Em **Jogar sozinho**, o placar acompanha pares e erros.
+
+O bot recebe apenas posições e figuras reveladas por qualquer um dos jogadores. No Fácil ele guarda as últimas 6 cartas distintas e consulta essa memória em 65% das escolhas. No Médio são 9 cartas e 78%. No Difícil ele sempre consulta todas as cartas vistas. Sem informação suficiente, ele precisa arriscar. A distribuição e as escolhas usam sequências aleatórias separadas. A pausa interrompe as jogadas do bot.
+
+### Encontre a palavra
+
+Toque em **Palavra**. Digite sem acentos, usando C para Ç. O teclado acompanha as pistas da grade. Verde indica a posição certa, amarelo indica outra posição e cinza indica que não resta nenhuma ocorrência daquela letra. A posição correta tem prioridade quando uma letra se repete. Palpites ausentes da lista ou repetidos não contam. Há uma dica por palavra. Usá-la reduz a pontuação, mas mantém a possibilidade de ganhar a estrela.
+
+O jogo usa 714 respostas selecionadas e uma [lista maior de palpites em português brasileiro](assets.md#palavras). O Diário segue um ciclo sem repetição dentro desse conjunto. O Infinito muda a palavra a cada rodada. Os dois modos salvam até o palpite em edição.
 
 [Leia o relatório de design, balanceamento e validação da versão 0.2.0](docs/progressao-0.2.0.md).
 
@@ -91,6 +105,7 @@ node scripts/balance.js
 
 - Em `app/src/main/assets/`, `engine.js` cuida de calendário, geometria e compatibilidade com a versão 0.1.1. `session.js` controla partidas, pontuação e estatísticas. `difficulty.js` define curvas e seleção de fases.
 - `boards.js` preserva os 365 conjuntos anteriores. `banks.js` contém os novos tabuleiros validados. Para reproduzir a geração, use `node scripts/generate-puzzles.js`. Rode os testes antes de publicar qualquer mudança de parâmetros.
+- `duels.js` define as regras da Memória e de Palavra. `table.js` controla os turnos, as animações e o teclado. O vocabulário fica em `words-pt-BR.js` e `guesses-pt-BR.js`.
 - `games.js` monta os tabuleiros. `app.js` gerencia eventos, tempo e persistência. `feedback.js` gera som, vibração e partículas. `style.css` mantém a identidade do Clube Solar. As ilustrações do menu são recortes da arte aprovada com controles independentes.
 - `MainActivity.java` carrega somente arquivos embarcados com AndroidX WebKit. A depuração do WebView só está habilitada na variante de teste.
 - `npm run test:all` valida fases, gera a prévia e roda os testes de interface offline. `scripts/balance.js` simula curvas e produz CSV. Para repetir a validação Android em uma instalação de teste limpa, encaminhe a porta de depuração do WebView para uma porta local, defina `ARC_CDP` com a URL local e execute `node tests/smoke.js` e `node tests/endless.js` nessa ordem. Os testes registram progresso.

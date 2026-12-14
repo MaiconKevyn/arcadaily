@@ -33,7 +33,7 @@ try{
  await click('dialog [data-act=home]');
  assert.ok((await read()).history['2028-02-28'].Solo);
  assert.equal((await read()).history['2028-02-29'],undefined);
- assert.ok((await p.locator('.steps').innerText()).includes('0/5'));
+ assert.ok((await p.locator('.steps').innerText()).includes('0/7'));
  assert.equal((await p.locator('.streak').innerText()).trim(),'1 dia');
  await click('.tile.Mosaic');
  await click('[data-act="old:Mosaic"]');

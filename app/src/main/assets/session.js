@@ -1,9 +1,10 @@
+import {levels} from './duels.js';
 import {dayNumber,record,countBits} from './engine.js';
 import {circuits,stage} from './difficulty.js';
 
 export const rules={hearts:3,comboEvery:3,maxMultiplier:4,
   points:{good:60,great:80,perfect:100,miss:0},levelStep:5,bonusCap:100,
-  stars:{Echo:5,Solo:6,Pulse:9,Mosaic:2,Prism:2}};
+  stars:{Echo:5,Solo:6,Pulse:9,Mosaic:2,Prism:2,Memória:1,Palavra:1}};
 export const modeNames={endless:'Infinito',daily:'Desafio do dia',practice:'Treino livre'};
 export const labels={good:'Bom',great:'Ótimo',perfect:'Perfeito!',miss:'Quase!'};
 export const emptyStats=()=>({best:0,level:0,combo:0,rounds:0,hits:0,perfect:0,plays:0});
@@ -69,6 +70,8 @@ export function settle(state,r,grade,correct=Number(grade!=='miss'),attempts=1){
     r.level=endless?r.level+Number(hit):r.legacy?r.round+1:circuits[r.game][r.round];
     r.placed=[];r.picks=[];r.moves=0;r.assists=0;r.remaining=null;r.recallMs=0;
     delete r.bits;
+    delete r.match;
+    delete r.puzzle;
   }
   return {gain,grade,mult,done,recordBeaten,comboUp:hit&&r.combo%rules.comboEvery===0};
 }
@@ -78,6 +81,8 @@ export function finishRun(state,r){
   const puzzle=['Prism','Mosaic'].includes(r.game);
   const score=puzzle?r.perfect:r.clears,goal=rules.stars[r.game];
   const result={score,goal,star:score>=goal,max:total(r),points:r.points,puzzle};
+  if(r.match)result.summary=r.match.level==='solo'?r.match.misses+(r.match.misses===1?' erro':' erros'):r.match.you+' × '+r.match.bot+' · '+levels[r.match.level].label;
+  if(r.puzzle)result.summary=(score?r.puzzle.rows.length+'/6':'—/6')+' · '+r.puzzle.answer;
   if(r.mode==='daily'){
     const log=state.history[r.key]??={},prev=log[r.game];
     if(!prev||(!prev.star&&result.star)||(prev.star===result.star&&

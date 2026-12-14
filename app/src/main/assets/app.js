@@ -1,4 +1,6 @@
 import {titles,dayKey,streak,cells,placeMask,sortedShape,uniqueIndex} from './engine.js';
+import {levels} from './duels.js';
+import {opponentMenu,featureArt,playTable} from './table.js';
 import {solutions} from './puzzles.js';
 import {precision} from './difficulty.js';
 import {icon} from './icons.js';
@@ -10,6 +12,7 @@ const app=document.querySelector('#app'), sheet=document.querySelector('#sheet')
 const $=sel=>app.querySelector(sel);
 const storage='arcadaily.v1';
 const state={mode:"endless",stats:{},endless:{},history:{},saved:{},sound:true,haptic:true};
+let table,pendingMatch,roundResult;
 let view='home',run,board,selected=null,lock=false,clock=0,delay=0,toast=0,phase='',startedAt=0;
 let recallAt=0,finalResult,activeDate=dayKey(),drag,deadline=0;
 const feedback=createFeedback(state);
@@ -26,7 +29,7 @@ function save(){
   catch {notice('Sem espaço para salvar no aparelho.')}
 }
 function persist(){
-  if(!run||run.mode==='practice'||phase==='finished'||phase==='ending')return;
+  if(!run||run.mode==='practice'||phase==='finished'||phase==='ending'||phase==='tableEnd')return;
   state[run.mode==='daily'?'saved':'endless'][run.game]=run;
   save();
 }
@@ -47,6 +50,8 @@ function freeze(){
   }
 }
 function stop(){
+  table?.cancel();
+  table=null;
   recallAt=0;
   cancelAnimationFrame(clock);
   clearTimeout(delay);
@@ -68,12 +73,18 @@ const tiles=[
 // Use per-card illustration regions from the approved artwork. All badges, interactions,
 // daily data, navigation and game boards are live, independent controls.
 function tile(game,i){
-  const [x,y,w,h,bx,by,bw,bh]=tiles[i],pct=n=>n*100+'%';
+  const pct=n=>n*100+'%';
   const result=state.history[activeDate]?.[game];
   const infinite=state.mode==='endless';
   const best=statsFor(state,game).best;
   const status=infinite?(state.endless[game]?'pause':'play'):state.saved[game]?'pause':result?.star?'star':result?'check':'play';
   const label={check:'concluído',star:'estrela conquistada',pause:'retomar',play:'jogar'}[status];
+  if(!tiles[i]){
+    return '<button class="tile feature '+game+'" aria-label="'+game+', '+label+'" data-game="'+game+'">'+
+      featureArt(game)+'<strong>'+game+'</strong><span class="badge '+status+'">'+icon(status)+'</span>'+
+      (infinite&&best?'<span class="tile-best">'+icon('cup')+best+'</span>':'')+'</button>';
+  }
+  const [x,y,w,h,bx,by,bw,bh]=tiles[i];
   const art='background-size:'+pct(898/w)+' '+pct(1752/h)+';background-position:'+pct(x/(898-w))+' '+pct(y/(1752-h));
   const badge='left:'+pct((bx-x)/w)+';top:'+pct((by-y)/h)+';width:'+pct(bw/w)+';height:'+pct(bh/h);
   return '<button class="tile '+game+'" style="'+art+'" aria-label="'+game+', '+label+'" data-game="'+game+'"><span class="badge '+status+'" style="'+badge+'">'+icon(status)+'</span>'+(infinite&&best?'<span class="tile-best">'+icon('cup')+best+'</span>':'')+'</button>';
@@ -88,11 +99,11 @@ function navigate(next='home'){
   const title={home:state.mode==='daily'?'Desafios do dia':'Bata seu recorde',history:'Histórico',profile:'Perfil'}[view];
   const line=view==='home'?'<div class="modes">'+
     '<button data-select="endless" aria-pressed="'+(state.mode==='endless')+'">'+icon('infinity')+' Infinito</button>'+
-    '<button data-select="daily" aria-pressed="'+(state.mode==='daily')+'">Diário <span class="steps">'+completed+'/5</span></button></div>':'';
+    '<button data-select="daily" aria-pressed="'+(state.mode==='daily')+'">Diário <span class="steps">'+completed+'/'+titles.length+'</span></button></div>':'';
   app.innerHTML='<div class="page lobby"><header class="beach">'+brand+
    '<button class="streak cream" data-act="streak">'+icon('flame')+count+(count===1?' dia':' dias')+'</button>'+
    '<div class="daily"><h1>'+title+'</h1>'+line+'</div></header>'+
-   (view==='home'?'<div class="tiles">'+titles.map(tile).join('')+'</div>':panel())+
+   (view==='home'?'<div class="tiles">'+[...titles.slice(tiles.length),...titles.slice(0,tiles.length)].map(g=>tile(g,titles.indexOf(g))).join('')+'</div>':panel())+
    '<nav class="cream">'+nav+'</nav></div>';
 }
 function panel(){
@@ -106,7 +117,7 @@ function panel(){
      '<h3>Recordes · Infinito</h3>'+titles.map(g=>{
        const s=statsFor(state,g);
        return '<button class="pref high" data-act="stats:'+g+'">'+g+'<span>'+s.best+' pts · Nível '+(s.level||1)+'</span></button>';
-     }).join('')+'<button data-act="practice" class="hot">Treino livre</button><p>Suas partidas ficam neste aparelho. Os desafios mudam à meia-noite, mesmo sem internet.</p><small>Arcadaily · Clube Solar · 0.2.0</small></section>';
+     }).join('')+'<button data-act="practice" class="hot">Treino livre</button><p>Suas partidas ficam neste aparelho. Os desafios mudam à meia-noite, mesmo sem internet.</p><small>Arcadaily · Clube Solar · 0.3.0</small><details><summary>Créditos das palavras</summary><p>Palpites de 5 letras adaptados de br.ispell, Ricardo Ueda Karpischek e Paulo Feofiloff (IME-USP). Sem acentos ou nomes próprios.<br>https://users.ime.usp.br/~pf/dicios/<br>CC BY 4.0 · https://creativecommons.org/licenses/by/4.0/</p></details></section>';
   }
   return '<section class="panel cream">'+summary+(entries.length?entries.map(([date,records])=>
     '<h3>'+new Date(date+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'long',year:'numeric'})+'</h3>'+
@@ -114,7 +125,7 @@ function panel(){
   ).join(''):'<h3>Seu primeiro desafio</h3><p>Termine uma partida diária para ver seu resultado aqui. Guardamos o melhor de cada dia.</p><button class="hot" data-nav="home">Escolher jogo</button>')+'</section>';
 }
 
-function enter(game,mode=state.mode,restore=true){
+function enter(game,mode=state.mode,restore=true,opponent){
   freeze();stop();
   if(mode!=='practice')state.mode=mode;
   const old=mode==='daily'?state.saved[game]:mode==='endless'?state.endless[game]:null;
@@ -124,7 +135,14 @@ function enter(game,mode=state.mode,restore=true){
       [['old:'+game,'Continuar'],['new:'+game,'Começar o de hoje'],['close','Voltar']]);
     return;
   }
+  if(game==='Memória'&&!(restore&&old)&&!opponent){
+    navigate();
+    pendingMatch={mode,level:state.botLevel||'medium'};
+    overlay('Memória',opponentMenu(pendingMatch.level),[['duel','Jogar contra o bot'],['alone','Jogar sozinho'],['close','Voltar']]);
+    return;
+  }
   run=restore&&old?recover(old):createRun(game,mode,dayKey(),crypto.getRandomValues(new Uint32Array(1))[0],statsFor(state,game).best);
+  if(opponent)run.opponent=opponent;
   view='game';sound('start');
   renderGame();
 }
@@ -134,6 +152,9 @@ function renderGame(auto=false){
   const game=run.game;
   board=prepare(run);
   app.innerHTML=drawGame(run,board,brand,state.sound,statsFor(state,game).best);
+  if(game==='Memória'||game==='Palavra'){
+    table=playTable({app,r:run,board,persist,sound,complete:tableComplete});
+  }
   if(game==='Echo')memory();
   if(game==='Solo'&&board.ms)timer('scan',()=>pick(-1));
   if(game==='Pulse')preparePulse(auto);
@@ -141,6 +162,47 @@ function renderGame(auto=false){
   if(game==='Prism')updateBeam(app,board,run.bits);
   if(run.assists&&run.mode==='endless')$('[data-act=hint]').disabled=true;
   persist();
+}
+function tableComplete(grade,detail){
+  if(lock)return;
+  lock=true;
+  phase='tableEnd';
+  const infinite=run.mode==='endless',word=run.game==='Palavra',won=grade!=='miss';
+  const title=word?(won?'Você acertou!':'Não foi desta vez'):(won?'Você venceu!':run.match.level==='solo'?'Acima de 11 erros':'O bot venceu');
+  const {gain,done}=settle(state,run,grade);
+  const entry=done?finishRun(state,run):null;
+  if(run.mode!=='practice'){
+    const pending=infinite?state.endless:state.saved;
+    if(done)delete pending[run.game];
+    else pending[run.game]=run;
+    save();
+  }
+  $('.instruction').textContent=word&&!won?'Era '+board.answer:title;
+  $('.instruction').classList.add('earned',grade);
+  $('#points').textContent=run.points;
+  if(infinite){
+    $('.hearts').innerHTML=hearts(run.lives);
+    $('.hearts').setAttribute('aria-label',run.lives+' vidas');
+    $('#best').textContent=statsFor(state,run.game).best;
+  }
+  sound(won?'victory':'miss');
+  if(won)burst($('.instruction'));
+  roundResult={title,detail,won,gain,done,entry};
+  delay=setTimeout(showTableResult,word?1150:500);
+}
+function showTableResult(){
+  const {title,detail,won,gain,done,entry}=roundResult;
+  const infinite=run.mode==='endless',daily=run.mode==='daily';
+  phase=done?'finished':'between';
+  const status=infinite?(done?(entry.best?'Novo recorde!':'Fim de partida'):run.lives+(run.lives===1?' vida restante':' vidas restantes')):
+    daily?(won?'Estrela conquistada!':'Desafio concluído'):'Treino concluído';
+  const summary='<div class="medal">'+icon(won?(daily?'star':'cup'):'check')+'</div><h3>'+detail+'</h3>'+
+    '<div class="final-points">'+(won?'+'+gain+' pts · ':'')+status+'</div>'+
+    (infinite?'<p>'+run.points+' pts · Recorde '+statsFor(state,run.game).best+'</p>':'');
+  const again=daily?'Repetir desafio':infinite?'Jogar de novo':'Novo treino';
+  const controls=done?[['again',again],[infinite?'daily':'infinite',infinite?'Desafio do dia':'Jogar infinito']]:
+    [['nextRound',run.game==='Palavra'?'Próxima palavra':'Próxima partida']];
+  overlay(title,summary,[...controls,['home','Voltar ao início']]);
 }
 function finish(r){
   stop();lock=true;phase='finished';deadline=0;
@@ -410,6 +472,7 @@ app.addEventListener('pointerup',e=>{
   }
 });
 function pause(info=false){
+  if(phase==='tableEnd'){showTableResult();return}
   if(!run||phase==='finished')return;
   if(phase==='ending'){finish(finalResult);return}
   freeze();
@@ -435,6 +498,17 @@ function stats(game){
     [['infinite:'+game,state.endless[game]?'Continuar':'Jogar infinito'],['close','Voltar']]);
 }
 const actions={
+  choose:level=>{
+    if(!Object.hasOwn(levels,level))return;
+    pendingMatch.level=level;
+    for(const btn of sheet.querySelectorAll('.difficulties button'))btn.setAttribute('aria-pressed',btn.dataset.act==='choose:'+level);
+  },
+  duel:()=>{
+    state.botLevel=pendingMatch.level;save();
+    enter('Memória',pendingMatch.mode,false,pendingMatch.level);
+  },
+  alone:()=>enter('Memória',pendingMatch.mode,false,'solo'),
+  nextRound:()=>renderGame(),
   home:()=>navigate(),close:()=>run?resume():sheet.close(),pause:()=>pause(),help:()=>pause(true),resume,stats,hint,
   streak:()=>overlay('Sequência','<p>Complete pelo menos um desafio diário para manter a chama acesa. O treino e o Infinito não alteram a sequência.</p>',[['close','Entendi']]),
   practice:()=>overlay('Treino livre','<p>Escolha um jogo. Os resultados não contam para o recorde ou o histórico.</p>',[...titles.map(g=>['train:'+g,g]),['close','Voltar']]),
@@ -453,6 +527,9 @@ function handle(e){
   const btn=e.target.closest('button');
   if(!btn||btn.disabled)return;
   const {act,cell,game,nav,pref,piece,select}=btn.dataset;
+  if(phase==='tableEnd'&&run&&!sheet.open){showTableResult();return}
+  if(btn.dataset.flip!==undefined){table?.flip?.(+btn.dataset.flip);return}
+  if(btn.dataset.type){table?.type?.(btn.dataset.type);return}
   if(act){
     const [action,arg]=act.split(':');
     if(action==='pulse'){if(e.detail===0)pulse();return}
@@ -466,6 +543,13 @@ function handle(e){
   else if(pref){state[pref]=!state[pref];save();feedback.mute();navigate('profile');sound('button')}
   else if(piece!==undefined&&e.detail===0&&!lock){selected=Number(piece);mosaic();sound('select')}
 }
+document.addEventListener('keydown',e=>{
+  if(table?.type&&!lock&&!sheet.open&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&!e.isComposing&&
+    (e.key==='Backspace'||e.key==='Enter'||/^\p{L}$/u.test(e.key))){
+    e.preventDefault();
+    table.type(e.key);
+  }
+});
 document.addEventListener('pointerdown',feedback.unlock,{capture:true,passive:true});
 document.addEventListener('click',handle);
 window.arcBack=()=>{

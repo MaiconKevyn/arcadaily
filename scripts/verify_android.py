@@ -142,8 +142,9 @@ def verify_upgrade(adb, previous, candidate, version):
         time.sleep(1)
 
     launch(previous)
-    home = screen(adb, "Diário 0/5")
-    tap(adb, home, "Diário 0/5")
+    daily = r"Diário 0/[1-9]\d*"
+    home = screen(adb, daily)
+    tap(adb, home, daily)
     tap(adb, screen(adb, "Solo, jogar"), "Solo, jogar")
     # A daily circuit records a score even with misses. Locate the board without
     # assuming a display resolution. The central area is tappable at every size.

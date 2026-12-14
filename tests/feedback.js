@@ -9,7 +9,7 @@ try{
  const source=readFileSync('app/src/main/assets/feedback.js','utf8');
  // Render the exact tone generator with the browser's audio DSP, without moving system volume.
  const result=await p.evaluate(async({source,titles})=>{
-   const {createFeedback,cues}=await import(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
+   const {createFeedback,cues,effects}=await import(URL.createObjectURL(new Blob([source],{type:'text/javascript'})));
    let ctx;
    window.AudioContext=class{
      constructor(){
@@ -21,7 +21,7 @@ try{
      }
    };
    const output=[];
-   for(const game of titles)for(const cue of Object.keys(cues)){
+   for(const game of titles)for(const cue of Object.keys({...cues,...effects})){
      createFeedback({sound:true,haptic:false}).play(cue,{game,level:12,combo:6});
      const samples=(await ctx.startRendering()).getChannelData(0);
      let peak=0,energy=0;
@@ -30,9 +30,9 @@ try{
    }
    return output;
  },{source,titles});
- assert.equal(result.length,65);
+ assert.equal(result.length,titles.length*25);
  assert.ok(result.every(x=>x.peak>.015&&x.peak<1&&x.onset>=0&&x.onset<6));
- assert.equal(new Set(result.filter(x=>x.cue==='select').map(x=>x.energy)).size,5);
+ assert.equal(new Set(result.filter(x=>x.cue==='select').map(x=>x.energy)).size,titles.length);
  console.log('Offline render:',result.length,'cues. Peak',Math.max(...result.map(x=>x.peak)).toFixed(3),
    'maximum synthesized onset',Math.max(...result.map(x=>x.onset)).toFixed(2),'ms (excludes hardware)');
  await p.addInitScript(()=>{

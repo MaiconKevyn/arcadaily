@@ -1,3 +1,4 @@
+import {deal,answerFor} from './duels.js';
 import {calendar} from './boards.js';
 import {banks} from './banks.js';
 import {cells,challenge,optimal} from './engine.js';
@@ -12,7 +13,7 @@ export const tuning={
 };
 export const circuits={
   Echo:[1,2,4,5,7,9], Solo:[1,2,4,5,6,8,10,12],
-  Pulse:cells(12).map(i=>1+Math.floor(i*1.5)), Mosaic:[1,5,9], Prism:[1,6,11]
+  Pulse:cells(12).map(i=>1+Math.floor(i*1.5)), Mosaic:[1,5,9], Prism:[1,6,11], Memória:[1], Palavra:[1]
 };
 const curve=([start,end],x,scale)=>end+(start-end)*Math.exp(-x/scale);
 export function difficulty(game,level){
@@ -113,6 +114,8 @@ export function stage(run){
   const rng=random(seed^Math.imul(round+1,0x45d9f3b));
   const c=difficulty(game,level);
   switch(game){
+    case 'Memória':return {deck:deal(seed,round)};
+    case 'Palavra':return {answer:run.puzzle?.answer||answerFor(run)};
     case 'Echo':return echo(c,rng);
     case 'Solo':return solo(c,rng);
     case 'Mosaic':return mosaic(c,rng);

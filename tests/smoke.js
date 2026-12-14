@@ -2,6 +2,7 @@ import {chromium} from 'playwright-core';
 import {pathToFileURL} from 'node:url';
 import assert from 'node:assert/strict';
 import {titles,uniqueIndex,cells} from '../app/src/main/assets/engine.js';
+import {normalize} from '../app/src/main/assets/words-pt-BR.js';
 import {solutions} from '../app/src/main/assets/puzzles.js';
 import {prepare} from '../app/src/main/assets/session.js';
 import {circuits} from '../app/src/main/assets/difficulty.js';
@@ -27,13 +28,26 @@ try{
  let key;
  for(const game of titles){
    await click('.tile.'+game);
+   if(game==='Memória'){
+     await act('choose:hard');
+     await act('duel');
+   }
    for(let n=0;n<circuits[game].length;n++){
      await ready();
      const run=(await data()).saved[game];
      assert.equal(run.round,n);
      key=run.key;
      const spec=prepare(run);
-     if(game==='Echo'){
+     if(game==='Palavra'){
+       for(const letter of normalize(spec.answer))await click('[data-type="'+letter+'"]');
+       await click('[data-type="Enter"]');
+     }else if(game==='Memória'){
+       assert.equal(run.opponent,'hard');
+       for(const face of new Set(spec.deck)){
+         await click('[data-flip="'+spec.deck.indexOf(face)+'"]');
+         await click('[data-flip="'+spec.deck.lastIndexOf(face)+'"]');
+       }
+     }else if(game==='Echo'){
        const ids=await p.locator('.lit').evaluateAll(els=>els.map(el=>+el.dataset.cell));
        assert.deepEqual(ids.sort(),spec.row.slice().sort());
        await p.waitForSelector('.lit',{state:'hidden'});
@@ -71,16 +85,16 @@ try{
    await click('dialog [data-act=home]');
  }
  const s=await data();
- assert.equal(Object.keys(s.history[key]).length,5);
+ assert.equal(Object.keys(s.history[key]).length,titles.length);
  await click('[data-nav=history]');
- assert.ok(await p.locator('.record').count()>=5);
+ assert.ok(await p.locator('.record').count()>=titles.length);
  await click('[data-nav=profile]');await act('practice');await act('train:Solo');
  for(const n of circuits.Solo){await ready();await cell(0);await roundDone()}
  await wait('dialog[open] .medal');
  assert.deepEqual((await data()).history,s.history);
  assert.deepEqual((await data()).stats,s.stats);
  assert.deepEqual(errors,[]);
- console.log('OK: five daily circuits, reload, history, practice unchanged');
+ console.log('OK: seven daily circuits, reload, history, practice unchanged');
 } catch(e){
  console.log(await p.evaluate(()=>document.body.innerText),errors);
  throw e;
