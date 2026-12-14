@@ -1,4 +1,8 @@
 const paths = {
+  heart:'<path d="M12 21C-9 7 6-2 12 7C18-2 33 7 12 21Z" fill="currentColor"/>',
+  infinity:'<path d="M12 12C7-1-3 12 4 16Q8 19 12 12C17-1 27 12 20 16Q16 19 12 12Z" stroke-width="2.8"/>',
+  cup:'<path d="M6 3h12v5a6 6 0 0 1-12 0ZM6 5H2q0 6 5 6m11-6h4q0 6-5 6M12 15v5m-5 1h10"/>',
+  idea:'<path d="M9 18v-2a7 7 0 1 1 6 0v2Zm1 3h4"/>',
   back:'<path d="M15 5l-7 7 7 7"/>',
   pause:'<path d="M8 6v12M16 6v12" stroke-width="4"/>',
   home:'<path d="M3 10l9-7 9 7v10h-6v-7H9v7H3Z"/>',

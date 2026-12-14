@@ -1,13 +1,19 @@
-import {titles,dayKey,dayNumber,streak,cells,challenge,start,trace,placeMask,sortedShape,uniqueIndex,inZone,record} from './engine.js';
+import {titles,dayKey,streak,cells,placeMask,sortedShape,uniqueIndex} from './engine.js';
+import {solutions} from './puzzles.js';
+import {precision} from './difficulty.js';
 import {icon} from './icons.js';
-import {drawGame,help,updateBeam,showShapes,scoreText} from './games.js';
+import {drawGame,instructions,updateBeam,showShapes,scoreText,statusLine,hearts} from './games.js';
+import {modeNames,labels,createRun,recover,prepare,statsFor,accuracy,settle,finishRun,nextGoal,puzzleGrade} from './session.js';
+import {createFeedback,burst} from './feedback.js';
 
 const app=document.querySelector('#app'), sheet=document.querySelector('#sheet');
 const $=sel=>app.querySelector(sel);
 const storage='arcadaily.v1';
-let state={history:{},saved:{},sound:true,haptic:true};
+const state={mode:"endless",stats:{},endless:{},history:{},saved:{},sound:true,haptic:true};
 let view='home',run,board,selected=null,lock=false,clock=0,delay=0,toast=0,phase='',startedAt=0;
-let activeDate=dayKey(), audio,drag;
+let recallAt=0,finalResult,activeDate=dayKey(),drag,deadline=0;
+const feedback=createFeedback(state);
+const sound=(event,wait=0)=>feedback.play(event,run||{},wait);
 try {Object.assign(state,JSON.parse(localStorage.getItem(storage)))} catch {notice('O histórico local não pôde ser lido.')}
 function notice(msg){
   const node=document.querySelector('#notice');
@@ -20,36 +26,35 @@ function save(){
   catch {notice('Sem espaço para salvar no aparelho.')}
 }
 function persist(){
-  if(!run.practice){
-    state.saved[run.game]=run;
-    save();
-  }
+  if(!run||run.mode==='practice'||phase==='finished'||phase==='ending')return;
+  state[run.mode==='daily'?'saved':'endless'][run.game]=run;
+  save();
 }
-function chime(freq=510,duration=.08,haptic=false){
-  if(haptic&&state.haptic){
-    if(window.Device)window.Device.tap();
-    else navigator.vibrate?.(15);
+function trackRecall(){
+  if(!recallAt)return;
+  const now=performance.now();
+  run.recallMs=(run.recallMs||0)+now-recallAt;
+  recallAt=now;
+}
+function freeze(){
+  if(run&&phase==='recall'&&recallAt){
+    trackRecall();recallAt=0;persist();
   }
-  if(!state.sound || !window.AudioContext) return;
-  try {
-    audio ||= new AudioContext();
-    if(audio.state==='suspended')audio.resume();
-    const oscillator=audio.createOscillator(),volume=audio.createGain();
-    oscillator.type='sine';
-    oscillator.frequency.value=freq;
-    volume.gain.setValueAtTime(.09,audio.currentTime);
-    volume.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+duration);
-    oscillator.connect(volume).connect(audio.destination);
-    oscillator.start(); oscillator.stop(audio.currentTime+duration);
-  } catch { /* Sound is optional. */ }
+  if(run&&deadline&&['memorize','scan'].includes(phase)){
+    run.remaining=Math.max(0,deadline-performance.now());
+    deadline=0;
+    persist();
+  }
 }
 function stop(){
+  recallAt=0;
   cancelAnimationFrame(clock);
   clearTimeout(delay);
   clearDrag();
 }
 function overlay(title,body,controls){
   stop();
+  sheet.classList.toggle('paused',!!run&&phase!=='finished');
   sheet.innerHTML='<h2 id="sheet-title">'+title+'</h2>'+body+controls.map(([act,text],i)=>
     '<button data-act="'+act+'" class="'+(i?'cream':'hot')+'">'+text+'</button>').join('');
   if(!sheet.open)sheet.showModal();
@@ -65,22 +70,25 @@ const tiles=[
 function tile(game,i){
   const [x,y,w,h,bx,by,bw,bh]=tiles[i],pct=n=>n*100+'%';
   const result=state.history[activeDate]?.[game];
-  const status=state.saved[game]?'pause':result?.star?'star':result?'check':'play';
+  const infinite=state.mode==='endless';
+  const best=statsFor(state,game).best;
+  const status=infinite?(state.endless[game]?'pause':'play'):state.saved[game]?'pause':result?.star?'star':result?'check':'play';
   const label={check:'concluído',star:'estrela conquistada',pause:'retomar',play:'jogar'}[status];
   const art='background-size:'+pct(898/w)+' '+pct(1752/h)+';background-position:'+pct(x/(898-w))+' '+pct(y/(1752-h));
   const badge='left:'+pct((bx-x)/w)+';top:'+pct((by-y)/h)+';width:'+pct(bw/w)+';height:'+pct(bh/h);
-  return '<button class="tile '+game+'" style="'+art+'" aria-label="'+game+', '+label+'" data-game="'+game+'"><span class="badge '+status+'" style="'+badge+'">'+icon(status)+'</span></button>';
+  return '<button class="tile '+game+'" style="'+art+'" aria-label="'+game+', '+label+'" data-game="'+game+'"><span class="badge '+status+'" style="'+badge+'">'+icon(status)+'</span>'+(infinite&&best?'<span class="tile-best">'+icon('cup')+best+'</span>':'')+'</button>';
 }
 function navigate(next='home'){
-  stop();
+  freeze();stop();
   sheet.close();
   run=null;view=next;activeDate=dayKey();
   const count=streak(state.history,activeDate);
   const completed=Object.keys(state.history[activeDate]||{}).length;
   const nav=['home','history','profile'].map((pane,i)=>'<button data-nav="'+pane+'" class="'+(pane===view?'chosen':'')+'">'+icon(pane)+['Início','Histórico','Perfil'][i]+'</button>').join('');
-  const title={home:'Desafios do dia',history:'Histórico',profile:'Perfil'}[view];
-  const steps=cells(5).map(i=>i<completed?'<b class="done">'+icon('check')+'</b>':'<b></b>').join('');
-  const line=view==='home'?'<div class="steps">'+completed+'/5 '+steps+'</div>':'';
+  const title={home:state.mode==='daily'?'Desafios do dia':'Bata seu recorde',history:'Histórico',profile:'Perfil'}[view];
+  const line=view==='home'?'<div class="modes">'+
+    '<button data-select="endless" aria-pressed="'+(state.mode==='endless')+'">'+icon('infinity')+' Infinito</button>'+
+    '<button data-select="daily" aria-pressed="'+(state.mode==='daily')+'">Diário <span class="steps">'+completed+'/5</span></button></div>':'';
   app.innerHTML='<div class="page lobby"><header class="beach">'+brand+
    '<button class="streak cream" data-act="streak">'+icon('flame')+count+(count===1?' dia':' dias')+'</button>'+
    '<div class="daily"><h1>'+title+'</h1>'+line+'</div></header>'+
@@ -95,154 +103,197 @@ function panel(){
   if(view==='profile'){
     const toggle=(key,name)=>'<button class="pref" data-pref="'+key+'" aria-pressed="'+state[key]+'">'+name+'<span>'+ (state[key]?'Ligado':'Desligado')+'</span></button>';
     return '<section class="panel cream">'+summary+toggle('sound','Som')+(window.Device||navigator.vibrate?toggle('haptic','Vibração'):'')+
-     '<button data-act="practice" class="hot">Treino livre</button><p>Suas partidas ficam neste aparelho. Os desafios mudam à meia-noite, mesmo sem internet.</p><small>Arcadaily · Clube Solar · 0.1.1</small></section>';
+     '<h3>Recordes · Infinito</h3>'+titles.map(g=>{
+       const s=statsFor(state,g);
+       return '<button class="pref high" data-act="stats:'+g+'">'+g+'<span>'+s.best+' pts · Nível '+(s.level||1)+'</span></button>';
+     }).join('')+'<button data-act="practice" class="hot">Treino livre</button><p>Suas partidas ficam neste aparelho. Os desafios mudam à meia-noite, mesmo sem internet.</p><small>Arcadaily · Clube Solar · 0.2.0</small></section>';
   }
   return '<section class="panel cream">'+summary+(entries.length?entries.map(([date,records])=>
     '<h3>'+new Date(date+'T12:00:00').toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'long',year:'numeric'})+'</h3>'+
     titles.filter(k=>records[k]).map(k=>'<div class="record">'+icon(records[k].star?'star':'check')+k+'<span>'+scoreText(k,records[k])+'</span></div>').join('')
   ).join(''):'<h3>Seu primeiro desafio</h3><p>Termine uma partida diária para ver seu resultado aqui. Guardamos o melhor de cada dia.</p><button class="hot" data-nav="home">Escolher jogo</button>')+'</section>';
 }
-function enter(game,practice=false,restore=true){
-  if(run&&run.practice&&!practice){
-    run=null;
+
+function enter(game,mode=state.mode,restore=true){
+  freeze();stop();
+  if(mode!=='practice')state.mode=mode;
+  const old=mode==='daily'?state.saved[game]:mode==='endless'?state.endless[game]:null;
+  if(restore&&old&&mode==='daily'&&old.key!==dayKey()){
     navigate();
-  }
-  const old=state.saved[game];
-  if(!practice&&restore&&old&&old.key!==dayKey()){
-    overlay('Partida de outro dia','<p>'+game+' · '+old.key.split('-').reverse().join('/')+'</p><p>Se continuar, o resultado contará para a data de início. Começar o de hoje substitui a partida pendente.</p>',
+    overlay('Partida de outro dia','<p>'+game+' · '+old.key.split('-').reverse().join('/')+'</p><p>Continuar mantém a data de início. Começar o de hoje substitui a partida pendente.</p>',
       [['old:'+game,'Continuar'],['new:'+game,'Começar o de hoje'],['close','Voltar']]);
     return;
   }
-  let seed=dayNumber(dayKey());
-  if(practice)seed+=1+Math.floor(Math.random()*364);
-  run=practice||!restore||!old?start(game,dayKey(),practice,seed):old;
-  view='game';selected=null;
-  board=challenge(game,run.seed);
-  persist();
+  run=restore&&old?recover(old):createRun(game,mode,dayKey(),crypto.getRandomValues(new Uint32Array(1))[0],statsFor(state,game).best);
+  view='game';sound('start');
   renderGame();
 }
-function renderGame(){
-  stop();sheet.close();lock=false;
-  const game=run.game;
+function renderGame(auto=false){
+  stop();sheet.close();lock=false;deadline=0;selected=null;
   phase='play';
-  app.innerHTML=drawGame(run,board,brand,state.sound);
+  const game=run.game;
+  board=prepare(run);
+  app.innerHTML=drawGame(run,board,brand,state.sound,statsFor(state,game).best);
   if(game==='Echo')memory();
-  if(game==='Pulse')preparePulse(false);
+  if(game==='Solo'&&board.ms)timer('scan',()=>pick(-1));
+  if(game==='Pulse')preparePulse(auto);
   if(game==='Mosaic')mosaic();
   if(game==='Prism')updateBeam(app,board,run.bits);
-}
-function finish(){
-  stop();lock=true;phase='finished';
-  const r=record(state.history,run);
-  if(!run.practice){delete state.saved[run.game];save()}
-  chime(880,.42,true);
-  const title=r.star?'Estrela conquistada!':run.practice?'Treino concluído!':'Desafio concluído!';
-  const goal=r.low?'Resolva em '+r.goal+(run.game==='Prism'?' giros':' colocações'):'Faça pelo menos '+r.goal+' acertos';
-  const detail=r.star?'Você atingiu a meta.':goal+' para ganhar a estrela.';
-  overlay(title,'<div class="medal">'+icon(r.star?'star':'check')+'</div><h3>'+run.game+' · '+scoreText(run.game,r)+'</h3><p>'+detail+'</p>',
-    [['home','Voltar ao início'],['again',run.practice?'Novo treino':'Jogar novamente'],[run.practice?'daily':'train',run.practice?'Desafio do dia':'Treino livre']]);
-}
-function nextRound(score,time){
-  lock=true;
-  run.hits.push(score);
-  run.round++;
-  run.picks=[];
-  if(run.round===board.length) {finish();return}
+  if(run.assists&&run.mode==='endless')$('[data-act=hint]').disabled=true;
   persist();
-  delay=setTimeout(run.game==='Pulse'?advancePulse:renderGame,time);
+}
+function finish(r){
+  stop();lock=true;phase='finished';deadline=0;
+  const endless=run.mode==='endless';
+  const title=endless?r.best?'Novo recorde!':'Fim de partida':
+    r.star?'Estrela conquistada!':run.mode==='practice'?'Treino concluído!':'Desafio concluído!';
+  const target=r.low?r.goal+(run.game==='Prism'?' giros':' colocações'):r.goal+(r.puzzle?' soluções perfeitas':' acertos');
+  const detail=endless?nextGoal(statsFor(state,run.game),run.points):r.star?'Meta alcançada!':'Estrela com '+target+'.';
+  const personal=endless?' · Recorde '+statsFor(state,run.game).best:'';
+  const result=endless?'Nível '+run.level:scoreText(run.game,r);
+  const summary='<div class="medal">'+icon(endless?'cup':r.star?'star':'check')+'</div><h3>'+run.game+' · '+result+'</h3>'+
+    '<div class="final-points">'+run.points+' pts'+personal+'</div>'+
+    '<div class="totals"><div>'+accuracy(run.correct,run.attempts)+'%<small>Precisão</small></div><div>'+run.peak+'<small>Combo máx.</small></div><div>'+run.perfect+'<small>Perfeitos</small></div></div>';
+  overlay(title,summary+'<p>'+detail+'</p>',[['again',endless?'Jogar de novo':run.mode==='daily'?'Repetir desafio':'Novo treino'],
+    [endless?'daily':'infinite',endless?'Desafio do dia':'Jogar infinito'],['home','Voltar ao início']]);
+  sound(endless?r.best?'record':'defeat':r.star?'victory':'complete');
+  if(r.best||r.star)burst(sheet.querySelector('.medal'),22);
+}
+function outcome(grade,correct,attempts,detail=''){
+  if(lock)return;
+  lock=true;cancelAnimationFrame(clock);deadline=0;phase='feedback';
+  const hit=grade!=='miss',infinite=run.mode==='endless';
+  const result=settle(state,run,grade,correct,attempts);
+  const {gain,mult,recordBeaten,comboUp,done}=result;
+  const msg=recordBeaten&&run.previous?'Novo recorde!':comboUp?'Combo ×'+mult:labels[grade];
+  $('.instruction').textContent=msg+(hit?'  +'+gain:detail?'  '+detail:'');
+  $('.instruction').classList.add('earned',grade);
+  $('#points').textContent=run.points;
+  $('#points').classList.add('pop');
+  $('#combo').textContent=run.combo+' · ×'+mult;
+  if(comboUp)$('#combo').classList.add('pop');
+  if(infinite){
+    $('#best').textContent=statsFor(state,run.game).best;
+    $('.hearts').innerHTML=hearts(run.lives);
+    $('.hearts').setAttribute('aria-label',run.lives+' vidas');
+  }
+  if(hit&&infinite)$('.sub').textContent='Nível '+run.level+' ↑';
+  if(!hit)$('.tray').classList.add('shake');
+  if(grade==='perfect'||comboUp)burst($('.instruction'),comboUp?12:7);
+  sound(hit?comboUp?'combo':grade==='perfect'?'perfect':'hit':'miss');
+  if(recordBeaten&&run.previous)sound('record',.16);
+  else if(hit&&run.level%5===0&&!done)sound('level',.15);
+  if(done){
+    // Drop the pending entry immediately, including when Android stops during feedback.
+    finalResult=finishRun(state,run);
+    if(run.mode!=='practice'){delete state[infinite?'endless':'saved'][run.game];save()}
+  }else persist();
+  const wait=run.game==='Echo'&&!hit?1200:hit?640:900;
+  delay=setTimeout(()=>done?finish(finalResult):renderGame(true),wait);
+  phase=done?'ending':'feedback';
+}
+function timer(kind,expired){
+  phase=kind;
+  deadline=performance.now()+(run.remaining??board.ms);
+  const bar=$('.fill'),counter=$('.seconds');
+  function tick(now){
+    const remaining=Math.max(0,deadline-now);
+    bar.style.transform='scaleX('+Math.min(1,remaining/board.ms)+')';
+    const label=(Math.ceil(remaining/100)/10).toFixed(1).replace('.',',')+' s';
+    if(counter.textContent!==label)counter.textContent=label;
+    if(remaining>0)clock=requestAnimationFrame(tick);
+    else {deadline=0;expired()}
+  }
+  tick(performance.now());
 }
 function memory(){
-  const targets=board[run.round];
+  const targets=board.row;
   const pads=[...app.querySelectorAll('[data-cell]')];
   function recall(){
-    phase='recall';
+    phase='recall';run.remaining=0;
     $('.instruction').textContent='Toque nas casas que acenderam';
     pads.forEach((el,i)=>{
       el.classList.toggle('lit',run.picks.includes(i));
       el.setAttribute('aria-pressed',String(run.picks.includes(i)));
     });
-    $('.meter').innerHTML=run.picks.length+' / '+targets.length;
+    $('.meter').innerHTML='<span class="picked"></span>'+(board.bonusMs?'<span class="bonus">Bônus de rapidez</span>':'');
+    $('.picked').textContent=run.picks.length+' / '+targets.length;
+    if(board.bonusMs){
+      recallAt=performance.now();
+      const remaining=Math.max(0,board.bonusMs-(run.recallMs||0));
+      const bonus=$('.bonus');
+      if(!remaining)bonus.hidden=true;
+      else{
+        bonus.style.setProperty('--duration',remaining+'ms');
+        delay=setTimeout(()=>bonus.hidden=true,remaining);
+      }
+    }
+    persist();
   }
-  if(run.picks.length){recall();return}
-  phase='memorize';
+  if(run.picks.length||run.remaining===0){recall();return}
   targets.forEach(i=>{pads[i].classList.add('lit');pads[i].setAttribute('aria-pressed','true')});
-  startedAt=performance.now();
-  function tick(now){
-    const t=Math.max(0,3000-(now-startedAt));
-    $('.fill').style.transform='scaleX('+t/3000+')';
-    const seconds=Math.ceil(t/1000)+' s';
-    if($('.seconds').textContent!==seconds) $('.seconds').textContent=seconds;
-    if(t>0)clock=requestAnimationFrame(tick);
-    else {recall();chime(700)}
-  }
-  clock=requestAnimationFrame(tick);
+  timer('memorize',()=>{recall();sound('recall')});
 }
 function pick(i){
   if(lock||sheet.open)return;
-  const row=board[run.round];
+  const row=board.row;
   if(run.game==='Echo'&&phase==='recall'&&!run.picks.includes(i)){
     run.picks.push(i);
     const pad=$('[data-cell="'+i+'"]');
-    pad.setAttribute('aria-pressed','true');pad.classList.add('lit');chime(425+i*17,.12,true);
-    $('.meter').textContent=run.picks.length+' / '+row.length;
-    if(run.picks.length!==row.length){persist();return}
+    pad.setAttribute('aria-pressed','true');pad.classList.add('lit');
+    $('.picked').textContent=run.picks.length+' / '+row.length;
+    trackRecall();
+    if(run.picks.length!==row.length){sound('select');persist();return}
     let score=0;
     for(const j of new Set([...row,...run.picks])){
       const ok=row.includes(j)&&run.picks.includes(j);
       if(ok)score++;
       $('[data-cell="'+j+'"]').classList.add(ok?'right':row.includes(j)?'missed':'wrong');
     }
-    nextRound(score,930);
+    recallAt=0;clearTimeout(delay);
+    const quick=run.legacy||run.recallMs<=board.bonusMs;
+    outcome(score!==row.length?'miss':quick?'perfect':'great',score,row.length,score+'/'+row.length);
   }else if(run.game==='Solo'){
+    if(deadline&&performance.now()>deadline)i=-1;
     const answer=uniqueIndex(row);
     $('[data-cell="'+answer+'"]').classList.add('right');
-    if(i!==answer)$('[data-cell="'+i+'"]').classList.add('wrong');
-    chime(answer===i?700:175,.19,true);
-    nextRound(Number(i===answer),710);
+    if(i>=0&&i!==answer)$('[data-cell="'+i+'"]').classList.add('wrong');
+    const remaining=board.ms?(deadline-performance.now())/board.ms:1;
+    outcome(i!==answer?'miss':remaining>.66?'perfect':remaining>.33?'great':'good',undefined,1,i<0?'Tempo esgotado':'');
   }else if(run.game==='Prism'){
     const id=board.mirrors.indexOf(i);
     if(id<0)return;
-    run.bits^=1<<id;
-    run.moves++;
-    chime(555,.1,true);
-    $('.sub').textContent=run.moves+(run.moves===1?' giro':' giros');
-    if(updateBeam(app,board,run.bits))finish();
-    else persist();
+    run.bits^=1<<id;run.moves++;
+    $('.suggested')?.classList.remove('suggested');
+    $('.sub').textContent=statusLine(run,board);
+    const win=updateBeam(app,board,run.bits);
+    puzzleMove(win);
   }else if(run.game==='Mosaic'){
     if(selected!==null)place(i);
     else notice('Escolha uma peça abaixo do tabuleiro.');
   }
 }
-// Keep the deck and the illustrated header mounted between attempts.
-function advancePulse(){
-  const [,left,width]=board[run.round];
-  $('.sub').textContent='Tentativa '+(run.round+1)+'/10';
-  $('.zone').style.left=left+'%';
-  $('.zone').style.width=width+'%';
-  $('.marker').style.transform='';
-  $('.pulse-btn').classList.remove('right','wrong');
-  const dots=app.querySelectorAll('.dots i');
-  const scored=run.hits[run.round-1];
-  dots[run.round-1].className=scored?'hit':'miss';
-  dots[run.round-1].innerHTML=scored?icon('check'):'×';
-  dots[run.round].className='active';
-  lock=false;
-  preparePulse(true);
+function puzzleMove(win){
+  if(win)outcome(puzzleGrade(run,board));
+  else if(run.mode==='endless'&&run.moves>=board.limit)outcome('miss',0,1,'Limite de jogadas');
+  else {sound('select');persist()}
 }
 function preparePulse(automatic){
   phase='ready';
-  $('.instruction').textContent=automatic?'Prepare-se para a próxima passagem':'Toque para iniciar a passagem';
-  $('.pulse-btn').textContent=automatic?'PRÓXIMA':'INICIAR';
-  if(automatic)delay=setTimeout(launch,750);
+  if(automatic){
+    $('.instruction').textContent='Prepare-se…';
+    $('.pulse-btn').textContent='PRÓXIMA';
+    delay=setTimeout(launch,690);
+  }
 }
 function launch(){
   if(phase!=='ready'||sheet.open)return;
-  phase='sweep';
-  clearTimeout(delay);
-  $('.instruction').textContent='Toque quando o marcador entrar na faixa';
+  phase='sweep';clearTimeout(delay);
+  $('.instruction').textContent='Toque na faixa verde';
   $('.pulse-btn').textContent='TOCAR';
-  const marker=$('.marker'),duration=board[run.round][0];
+  const marker=$('.marker'),duration=board.ms;
   const width=marker.parentElement.clientWidth;
+  sound('select');
   startedAt=performance.now();
   function tick(now){
     const elapsed=Math.max(0,now-startedAt);
@@ -254,38 +305,61 @@ function launch(){
 }
 function resolvePulse(elapsed){
   cancelAnimationFrame(clock);
-  phase='feedback';
-  const hit=inZone(board[run.round],elapsed);
+  const {grade,delta}=precision(board,elapsed);
   const marker=$('.marker');
-  marker.style.transform='translate3d('+(marker.parentElement.clientWidth*Math.min(1,elapsed/board[run.round][0]))+'px,0,0)';
-  $('.pulse-btn').textContent=hit?'ACERTOU!':'QUASE!';
-  $('.pulse-btn').classList.add(hit?'right':'wrong');
-  chime(hit?770:160,.2,true);
-  nextRound(Number(hit),680);
+  marker.style.transform='translate3d('+(marker.parentElement.clientWidth*Math.min(1,elapsed/board.ms))+'px,0,0)';
+  $('.pulse-btn').textContent=labels[grade].toUpperCase();
+  $('.pulse-btn').classList.add(grade,grade==='miss'?'wrong':'right');
+  $('.timing-note').textContent=elapsed>=board.ms?'A passagem terminou':delta===0?'No centro!':Math.abs(delta)+' ms '+(delta>0?'depois':'antes')+' do centro';
+  outcome(grade);
 }
 function pulse(at=performance.now()){
   if(lock||sheet.open)return;
   if(phase==='ready')launch();
   else if(phase==='sweep')resolvePulse(Math.max(0,at-startedAt));
 }
-
+function hint(){
+  if(lock)return;
+  if(run.game==='Prism'){
+    const id=board.mirrors.findIndex((_,k)=>(run.bits^board.solution)&(1<<k));
+    if(id<0)return;
+    $('[data-cell="'+board.mirrors[id]+'"]').classList.add('suggested');
+    $('.instruction').textContent='Gire o espelho destacado';
+  }else{
+    const next=solutions(board,run.placed,1)[0]?.[0];
+    if(!next){notice('Sem saída. Desfaça a última jogada.');return}
+    selected=next.id;
+    mosaic();
+    for(const i of cells(board.size**2))if(next.mask&(1<<i))$('[data-cell="'+i+'"]').classList.add('preview');
+    $('[data-cell="'+next.target+'"]').classList.add('suggested');
+  }
+  run.assists++;
+  if(run.mode==='endless')$('[data-act=hint]').disabled=true;
+  persist();
+}
 function mosaic(){
   const undo=$('[data-act="undo"]');
   undo.disabled=!run.placed.length;
-  $('.sub').textContent=run.placed.length+'/4 peças';
+  $('.sub').textContent=statusLine(run,board);
   showShapes(app,run,board,selected);
+  if(run.placed.length&&selected===null&&!solutions(board,run.placed,1).length){
+    $('.instruction').textContent='Sem saída · Desfaça a última peça';
+    undo.classList.add('suggested');
+  }else undo.classList.remove('suggested');
 }
 function maskAt(i,anchor){
   const occupied=run.placed.reduce((mask,item)=>mask|item.mask,board.holes);
-  return placeMask(sortedShape(board.shapes[selected]),i,occupied,anchor);
+  return placeMask(sortedShape(board.shapes[selected]),i,occupied,anchor,board.size);
 }
 function place(i,anchor=0){
   const mask=maskAt(i,anchor);
-  if(!mask){notice('A peça não encaixa aqui.');chime(170);return}
+  if(!mask){notice('A peça não encaixa aqui.');sound('miss');return}
   run.placed.push({id:selected,mask});
-  run.moves++;selected=null;chime(655,.16,true);
-  mosaic();
-  if(run.placed.length===4)finish();else persist();
+  run.moves++;selected=null;mosaic();
+  app.querySelectorAll('.block').forEach(el=>{
+    if(mask&(1<<Number(el.dataset.cell)))el.classList.add('drop');
+  });
+  puzzleMove(run.placed.length===board.shapes.length);
 }
 function clearDrag(){
   if(!drag)return;
@@ -295,9 +369,9 @@ function clearDrag(){
 }
 function dragCell(e){
   const rect=$('.mosaic-grid').getBoundingClientRect();
-  const x=Math.floor((e.clientX-rect.x)*4/rect.width);
-  const y=Math.floor((e.clientY-rect.y)*4/rect.height);
-  return x>=0&&x<4&&y>=0&&y<4?x+4*y:-1;
+  const x=Math.floor((e.clientX-rect.x)*board.size/rect.width);
+  const y=Math.floor((e.clientY-rect.y)*board.size/rect.height);
+  return x>=0&&x<board.size&&y>=0&&y<board.size?x+board.size*y:-1;
 }
 app.addEventListener('pointerdown',e=>{
   if(lock||sheet.open||!e.isPrimary||e.button!==0)return;
@@ -332,56 +406,67 @@ app.addEventListener('pointerup',e=>{
     if(i>=0)place(i,anchor);else mosaic();
   }else{
     selected=selected===id?null:id;
-    mosaic();chime();
+    mosaic();sound('select');
   }
 });
 function pause(info=false){
   if(!run||phase==='finished')return;
-  if(lock){renderGame()}
-  overlay(info?run.game:'Pausa',info?'<p>'+help[run.game]+'</p>':'<p>'+run.game+' · '+(run.practice?'Treino livre':'Desafio do dia')+'</p>',
+  if(phase==='ending'){finish(finalResult);return}
+  freeze();
+  if(lock){renderGame();freeze()}
+  const context='<p>'+run.game+' · '+modeNames[run.mode]+'</p>';
+  overlay(info?run.game:'Pausa',info?instructions(run):context,
     info?[['resume','Entendi']]:[['resume','Continuar'],['help','Como jogar'],['again','Reiniciar'],['home','Voltar ao início']]);
 }
 function resume(){
   sheet.close();
-  if(!run)return;
-  if((run.game==='Echo'&&phase==='memorize')||run.game==='Pulse'||lock)renderGame();
+  if(run)renderGame();
 }
 function switchMode(){
-  overlay(run.practice?'Desafio do dia':'Treino livre',
-    '<p>'+(run.practice?'Sair do treino e abrir a partida diária?':'Jogue outros desafios sem alterar sua sequência. A partida diária fica salva.')+'</p>',
-    [[run.practice?'daily':'train',run.practice?'Abrir desafio':'Começar treino'],['resume','Continuar partida']]);
+  if(lock)return;
+  freeze();
+  const controls=[['infinite','Infinito'],['daily','Desafio do dia'],['train','Treino livre']].filter((_,i)=>['endless','daily','practice'][i]!==run.mode);
+  overlay('Como jogar?', '<p>No Infinito, você tem três vidas para bater seu recorde. O diário vale estrelas. O treino fica fora das estatísticas.</p>',[...controls,['resume','Continuar partida']]);
+}
+function stats(game){
+  const s=statsFor(state,game);
+  overlay(game,'<div class="medal">'+icon('cup')+'</div><h3>'+s.best+' pontos</h3><p>Nível '+(s.level||1)+' · Melhor combo '+s.combo+'</p>'+
+    '<p>'+s.hits+' acertos em '+s.rounds+' rodadas · '+accuracy(s.hits,s.rounds)+'%<br>'+s.perfect+' perfeitos · '+s.plays+' partidas completas</p>',
+    [['infinite:'+game,state.endless[game]?'Continuar':'Jogar infinito'],['close','Voltar']]);
 }
 const actions={
-  home:()=>navigate(),close:()=>run?resume():sheet.close(),pause:()=>pause(),help:()=>pause(true),resume,
-  streak:()=>overlay('Sequência','<p>Complete pelo menos um desafio por dia para manter a chama acesa. Cada dia vale uma vez. O treino livre não conta.</p>',[['close','Entendi']]),
-  practice:()=>overlay('Treino livre','<p>Escolha um jogo para praticar.</p>',[...titles.map(g=>['train:'+g,g]),['close','Voltar']]),
-  mode:switchMode,
-  train:g=>enter(g||run.game,true),
-  daily:()=>enter(run.game,false),
-  again:()=>enter(run.game,run.practice,false),
-  old:g=>{run=state.saved[g];board=challenge(g,run.seed);view='game';selected=null;renderGame()},
-  new:g=>enter(g,false,false),
+  home:()=>navigate(),close:()=>run?resume():sheet.close(),pause:()=>pause(),help:()=>pause(true),resume,stats,hint,
+  streak:()=>overlay('Sequência','<p>Complete pelo menos um desafio diário para manter a chama acesa. O treino e o Infinito não alteram a sequência.</p>',[['close','Entendi']]),
+  practice:()=>overlay('Treino livre','<p>Escolha um jogo. Os resultados não contam para o recorde ou o histórico.</p>',[...titles.map(g=>['train:'+g,g]),['close','Voltar']]),
+  mode:switchMode,train:g=>enter(g||run.game,'practice'),infinite:g=>enter(g||run.game,'endless'),
+  daily:()=>enter(run.game,'daily'),again:()=>enter(run.game,run.mode,false),
+  old:g=>{run=recover(state.saved[g]);view='game';renderGame()},
+  new:g=>enter(g,'daily',false),
   sound:()=>{
-    state.sound=!state.sound;save();
+    state.sound=!state.sound;save();feedback.mute();
     $('[data-act="sound"]').innerHTML=icon(state.sound?'sound':'mute');
-    chime();
+    sound('button');
   },
-  undo:()=>{if(run.placed.length){run.placed.pop();selected=null;persist();mosaic();chime(350)}}
+  undo:()=>{if(!lock&&run.placed.length){run.placed.pop();selected=null;persist();mosaic()}}
 };
 function handle(e){
   const btn=e.target.closest('button');
   if(!btn||btn.disabled)return;
-  const {act,cell,game,nav,pref,piece}=btn.dataset;
+  const {act,cell,game,nav,pref,piece,select}=btn.dataset;
   if(act){
     const [action,arg]=act.split(':');
     if(action==='pulse'){if(e.detail===0)pulse();return}
+    if(phase==='ending'&&run&&!sheet.open){finish(finalResult);return}
+    if(!['sound','again','infinite','daily','train'].includes(action))sound('button');
     actions[action]?.(arg);
-  }else if(game){chime();enter(game)}
-  else if(nav)navigate(nav);
+  }else if(game)enter(game);
+  else if(select){state.mode=select;save();sound('button');navigate()}
+  else if(nav){sound('button');navigate(nav)}
   else if(cell!==undefined)pick(Number(cell));
-  else if(pref){state[pref]=!state[pref];save();navigate('profile');chime(500,.1,true)}
-  else if(piece!==undefined&&e.detail===0){selected=Number(piece);mosaic()}
+  else if(pref){state[pref]=!state[pref];save();feedback.mute();navigate('profile');sound('button')}
+  else if(piece!==undefined&&e.detail===0&&!lock){selected=Number(piece);mosaic();sound('select')}
 }
+document.addEventListener('pointerdown',feedback.unlock,{capture:true,passive:true});
 document.addEventListener('click',handle);
 window.arcBack=()=>{
   if(sheet.open){

@@ -50,18 +50,19 @@ export function start(game,key,practice=false,seed=dayNumber(key)) {
   return round;
 }
 export function trace(p,bits) {
-  let x=-1,y=p.row,dx=1,dy=0,star=false;
+  let x=-1,y=p.row,dx=1,dy=0,star=false,second=p.second==null;
   const path=[[0,y+.5]],visited=new Set();
   while(true){
     x+=dx; y+=dy;
     if(x<0||y<0||x>=5||y>=5){
       path.push([x+.5-dx*.5,y+.5-dy*.5]);
-      return {path,star,won:star&&x===p.exit[0]&&y===p.exit[1]};
+      return {path,star,second,won:star&&second&&x===p.exit[0]&&y===p.exit[1]};
     }
     const i=y*5+x, state=[i,dx,dy].join();
     if(visited.has(state)) return {path,star,won:false};
     visited.add(state);
     if(i===p.star)star=true;
+    if(i===p.second)second=true;
     const k=p.mirrors.indexOf(i);
     if(k!==-1) {
       path.push([x+.5,y+.5]);
@@ -70,17 +71,17 @@ export function trace(p,bits) {
   }
 }
 export function optimal(p){
-  return cells(64).find(b=>trace(p,b).won);
+  return cells(1<<p.mirrors.length).find(b=>trace(p,b).won);
 }
 // The contact tile, rather than an imaginary empty top-left corner, anchors a placement.
-export function placeMask(shape,target,occupied,anchor=0) {
-  if(!shape[anchor]||target<0||target>15) return 0;
+export function placeMask(shape,target,occupied,anchor=0,size=4) {
+  if(!shape[anchor]||target<0||target>=size*size) return 0;
   const [ax,ay]=shape[anchor];
   let mask=0;
   for(const [x,y] of shape) {
-    const cx=target%4+x-ax,cy=(target>>2)+y-ay;
-    if(cx<0||cy<0||cx>3||cy>3) return 0;
-    mask|=1<<(cy*4+cx);
+    const cx=target%size+x-ax,cy=Math.floor(target/size)+y-ay;
+    if(cx<0||cy<0||cx>=size||cy>=size) return 0;
+    mask|=1<<(cy*size+cx);
   }
   return (mask & occupied)?0:mask;
 }

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright-core';
 import {pathToFileURL} from 'node:url';
-import {placeMask,sortedShape,challenge,cells} from '../app/src/main/assets/engine.js';
+import {placeMask,sortedShape,cells} from '../app/src/main/assets/engine.js';
 
+import {stage,circuits} from '../app/src/main/assets/difficulty.js';
 const b=await chromium.launch({channel:'chrome'});
 const p=await b.newPage({offline:true,hasTouch:true,viewport:{width:360,height:640},timezoneId:'America/Sao_Paulo'});
 p.setDefaultTimeout(4000);
@@ -11,9 +12,10 @@ const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('arcadaily.v1')));
 try{
  await p.clock.setFixedTime(new Date('2028-02-28T23:59:55-03:00'));
  await p.goto(pathToFileURL('build/Arcadaily.html').href);
+ await click('[data-select=daily]');
  await click('.tile.Mosaic');
  const {seed}= (await read()).saved.Mosaic;
- const m=challenge('Mosaic',seed);
+ const m=stage((await read()).saved.Mosaic);
  const shape=sortedShape(m.shapes[0]);
  const target=cells(16).find(i=>placeMask(shape,i,m.holes));
  const handle=p.locator('[data-piece="0"] [data-anchor="0"]');
@@ -24,9 +26,9 @@ try{
  await click('[data-act=home]');
  await click('.tile.Solo');
  await p.clock.setFixedTime(new Date('2028-02-29T00:01:00-03:00'));
- for(let i=0;i<5;i++){
-  await p.waitForFunction(i=>document.querySelector('.sub')?.innerText==='Rodada '+(i+1)+'/5',i);
-  await click('[data-cell="0"]');
+ for(let i=0;i<circuits.Solo.length;i++){
+  await p.waitForFunction(i=>!!document.querySelector('.instruction:not(.earned)'),i);
+  await click('[data-cell="0"]');await p.waitForSelector('.earned');
  }
  await click('dialog [data-act=home]');
  assert.ok((await read()).history['2028-02-28'].Solo);

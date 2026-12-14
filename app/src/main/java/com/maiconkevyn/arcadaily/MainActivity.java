@@ -53,8 +53,16 @@ public final class MainActivity extends Activity {
         view.loadUrl("https://appassets.androidplatform.net/assets/index.html");
     }
     private final class Feedback {
-        @JavascriptInterface public void tap() {
-            view.post(() -> view.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY));
+        @JavascriptInterface public void feedback(int kind) {
+            view.post(() -> {
+                int effect = HapticFeedbackConstants.VIRTUAL_KEY;
+                if (Build.VERSION.SDK_INT >= 30 && kind != 0) {
+                    effect = kind == 1 ? HapticFeedbackConstants.CONFIRM : HapticFeedbackConstants.REJECT;
+                } else if (kind == 0 && Build.VERSION.SDK_INT >= 27) {
+                    effect = HapticFeedbackConstants.KEYBOARD_TAP;
+                }
+                view.performHapticFeedback(effect);
+            });
         }
     }
     @Override public void onBackPressed() {
