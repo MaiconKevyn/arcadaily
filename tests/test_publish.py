@@ -210,6 +210,32 @@ class ReleaseTests(unittest.TestCase):
         self.verify.assert_called_once()
         self.assertEqual(self.verify.call_args.args[1], "v0.2.1")
 
+    def test_draft_visibility_lag_retries_only_the_read(self):
+        apk = Path("fake.apk")
+        apk.write_bytes(b"tested")
+        stale = iter([True, True, True, False])
+
+        def delayed(*args):
+            if args[0] == "gh" and "per_page" in args[2] and next(stale):
+                return "[]"
+            return self.query(*args)
+
+        with patch.object(publisher, "output", side_effect=delayed), patch.object(publisher.time, "sleep") as sleep:
+            publisher.publish_github("v0.3.0", apk, publisher.sha(apk), "test")
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(self.actions, ["create", "upload", "edit"])
+
+    def test_missing_draft_never_recreated_or_published(self):
+        apk = Path("fake.apk")
+        apk.write_bytes(b"tested")
+        with (
+            patch.object(publisher, "output", return_value="[]"),
+            patch.object(publisher.time, "sleep"),
+            self.assertRaisesRegex(RuntimeError, "rascunho ainda não apareceu"),
+        ):
+            publisher.publish_github("v0.3.0", apk, publisher.sha(apk), "test")
+        self.assertEqual(self.actions, ["create"])
+
     def test_mismatched_asset_never_published(self):
         apk = Path("fake.apk")
         apk.write_text("test")

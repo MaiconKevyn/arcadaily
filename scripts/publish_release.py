@@ -232,9 +232,18 @@ def publish_github(tag, apk, digest, message):
             input=notes,
             text=True,
         )
-        entry = release()
+        # GitHub may still serve the list from just before "gh release create".
+        # Retry only this read, never the write or a conflicting release.
+        for wait in (0, 2, 4, 8, 16, 30):
+            if wait:
+                print("Aguardando o rascunho na lista de releases do GitHub…")
+                time.sleep(wait)
+            entry = release()
+            if entry:
+                break
+        require(entry, "O rascunho ainda não apareceu na lista de releases do GitHub.")
     require(
-        entry and not entry["prerelease"] and digest in (entry["body"] or ""),
+        not entry["prerelease"] and digest in (entry["body"] or ""),
         "Release em conflito. Confira o rascunho no GitHub.",
     )
     if entry["draft"] and not entry["assets"]:
