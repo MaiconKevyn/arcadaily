@@ -7,8 +7,30 @@ export const countBits = v => v.toString(2).split('1').length-1;
 export const dayKey = (date=new Date()) => [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 // Calendar arithmetic with date-only keys is independent of daylight saving and local timezone changes.
 export const dayNumber = key => (Date.parse(key+'T00:00:00Z') - Date.UTC(2027,0,1))/86400000;
+const launchDay = dayNumber('2026-12-14');
+export const editionNumber = key => {
+  const n = dayNumber(key) - launchDay + 1;
+  return n > 0 ? n : dayNumber(key) + 366;
+};
+export const featuredGame = key => titles[((dayNumber(key)%titles.length)+titles.length)%titles.length];
+export function dayProgress(log, key) {
+  const day = log?.[key] || {};
+  const done = titles.filter(g => day[g]).length;
+  const stars = titles.filter(g => day[g]?.star).length;
+  return {done, stars, total: titles.length, complete: done === titles.length, perfect: stars === titles.length};
+}
+export function bestStreak(log) {
+  const days = [...new Set(Object.keys(log || {}).filter(d => Object.keys(log[d] || {}).length).map(dayNumber))].sort((a,b)=>a-b);
+  let best = 0, cur = 0, prev = null;
+  for (const d of days) {
+    cur = prev !== null && d === prev + 1 ? cur + 1 : 1;
+    if (cur > best) best = cur;
+    prev = d;
+  }
+  return best;
+}
 export function streak(log,key) {
-  const dates = new Set(Object.keys(log).filter(d=>Object.keys(log[d]).length).map(dayNumber));
+  const dates = new Set(Object.keys(log || {}).filter(d=>Object.keys(log[d] || {}).length).map(dayNumber));
   let i=dayNumber(key), n=0;
   if(!dates.has(i)) i--;
   while(dates.has(i--)) n++;
@@ -60,7 +82,7 @@ export function trace(p,bits) {
       return {path,star,second,won:star&&second&&x===p.exit[0]&&y===p.exit[1]};
     }
     const i=y*5+x, state=[i,dx,dy].join();
-    if(visited.has(state)) return {path,star,won:false};
+    if(visited.has(state)) return {path,star,second,won:false};
     visited.add(state);
     if(i===p.star)star=true;
     if(i===p.second)second=true;

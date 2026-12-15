@@ -30,7 +30,7 @@ try{
    }
    return output;
  },{source,titles});
- assert.equal(result.length,titles.length*25);
+ assert.equal(result.length,titles.length*26);
  assert.ok(result.every(x=>x.peak>.015&&x.peak<1&&x.onset>=0&&x.onset<6));
  assert.equal(new Set(result.filter(x=>x.cue==='select').map(x=>x.energy)).size,titles.length);
  console.log('Offline render:',result.length,'cues. Peak',Math.max(...result.map(x=>x.peak)).toFixed(3),

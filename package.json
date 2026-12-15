@@ -1,13 +1,13 @@
 {
   "name": "arcadaily",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "private": true,
   "scripts": {
     "test": "node --test tests/*.test.js",
     "preview": "node scripts/preview.js",
     "test:ui": "node tests/smoke.js",
-    "test:all": "npm test && npm run preview && npm run test:ui && node tests/lifecycle.js && node tests/endless.js && node tests/feedback.js && node tests/layout.js && node tests/timing.js"
+    "test:all": "npm test && npm run preview && npm run test:ui && node tests/lifecycle.js && node tests/endless.js && node tests/feedback.js && node tests/layout.js && node tests/timing.js && node tests/features.js"
   },
   "devDependencies": {
     "esbuild": "0.28.2",

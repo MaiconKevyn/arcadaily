@@ -11,6 +11,7 @@ export const cues={
   recall:[[7,0],.05,.06],hit:[[4,7],.054,.09],perfect:[[4,7,12],.055,.095],
   miss:[[0,-5],.095,.08],combo:[[7,12,16],.055,.083],
   level:[[0,7,12],.07,.064],complete:[[0,4,7,12],.087,.09],
+  undo:[[2,-2],.045,.058],
   record:[[4,7,12,16,19],.076,.092],victory:[[0,7,12,16],.088,.086],
   defeat:[[7,4,0,-5],.095,.07]
 };
@@ -54,6 +55,9 @@ export function createFeedback(settings){
   function mute(){
     if(master)master.gain.setTargetAtTime(settings.sound?.9:0,ctx.currentTime,.006);
   }
+  function suspend(){
+    if(ctx&&ctx.state==='running')ctx.suspend().catch(()=>{});
+  }
   function vibrate(event){
     if(!settings.haptic||['level','recall','start','deal','botFlip','returnCards','letter0','letter1','letter2'].includes(event))return;
     const now=performance.now();
@@ -77,6 +81,7 @@ export function createFeedback(settings){
       return;
     }
     const [base,wave,harmonic,decay]=voices[r.game]||voices.menu;
+    if(!cues[event])return;
     const [notes,spacing,volume]=cues[event];
     const shift=event==='select'?[0,2,4,7][turn++%4]:
       ['miss','button','defeat'].includes(event)?0:Math.min(5,Math.floor((r.combo||0)/3))+Math.min(3,Math.floor((r.level||0)/6));
@@ -97,12 +102,15 @@ export function createFeedback(settings){
       }
     });
   }
-  return {play,unlock,mute};
+  return {play,unlock,mute,suspend};
+}
+export function clearSparks(){
+  document.querySelectorAll('.spark').forEach(el=>el.remove());
 }
 export function burst(node,count=9){
   if(!node||matchMedia('(prefers-reduced-motion: reduce)').matches||!node.animate)return;
   const rect=node.getBoundingClientRect();
-  const root=node.closest('dialog')||document.body;
+  const root=node.closest('dialog')||document.querySelector('#app')||document.body;
   for(let i=0;i<count;i++){
     const dot=document.createElement('i'),a=Math.PI*2*i/count,d=26+Math.random()*(count>10?80:30);
     dot.className='spark';

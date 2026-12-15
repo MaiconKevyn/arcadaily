@@ -18,9 +18,9 @@ Use Android 8 ou superior com Android System WebView atualizado (Chromium 105 ou
 
 ## Como jogar
 
-Na tela inicial, escolha **Infinito** ou **Diário**. A seta volta ao menu e mantém as partidas dos dois modos separadas. Toque em **Perfil** para ver as estatísticas por jogo, configurar som e vibração ou entrar no **Treino livre**. O treino não altera recordes nem histórico.
+Na tela inicial, escolha **Infinito** ou **Diário**. No **Diário**, acompanhe a edição do dia (`#N`), o jogo em destaque, as estrelas conquistadas (`X/7`), o **calendário mensal** no Histórico e copie o resumo em emojis sem spoilers para compartilhar. A seta volta ao menu e mantém as partidas dos dois modos separadas. Toque em **Perfil** para ver as estatísticas por jogo (incluindo distribuição 1–6 do Palavra), configurar som e vibração ou entrar no **Treino livre**. O treino não altera recordes nem histórico.
 
-No **Infinito**, cada acerto avança um nível e cada erro custa uma das três vidas. O multiplicador cresce a cada três acertos seguidos, até ×4. O recorde é salvo durante a partida. Nos quebra-cabeças há um limite de jogadas e uma dica por fase.
+No **Infinito** e no **Treino livre**, cada jogo oferece personalização de dificuldade pelo botão de ajustes no rodapé ou na pausa (*Relaxado*, *Clássico* e *Mestre*, além de opções próprias de cada gênero). Cada acerto avança um nível e cada erro custa uma das três vidas. O multiplicador cresce a cada três acertos seguidos, até ×4. O recorde do perfil Clássico e os recordes por dificuldade ficam salvos localmente. Nos quebra-cabeças há um limite de jogadas e uma dica por fase.
 
 No **Diário**, termine o circuito para registrar o dia. A estrela depende do desempenho.
 
@@ -36,13 +36,11 @@ No **Diário**, termine o circuito para registrar o dia. A estrela depende do de
 
 ### Memória
 
-Escolha **Fácil**, **Médio** ou **Difícil** e toque em **Jogar contra o bot**. A partida começa com você. A cor do tabuleiro e o placar indicam a vez. Cada par vale um ponto. Um erro passa a vez. Para mudar o adversário, abra **Pausa → Reiniciar**. Em **Jogar sozinho**, o placar acompanha pares e erros.
-
-O bot recebe apenas posições e figuras reveladas por qualquer um dos jogadores. No Fácil ele guarda as últimas 6 cartas distintas e consulta essa memória em 65% das escolhas. No Médio são 9 cartas e 78%. No Difícil ele sempre consulta todas as cartas vistas. Sem informação suficiente, ele precisa arriscar. A distribuição e as escolhas usam sequências aleatórias separadas. A pausa interrompe as jogadas do bot.
+Escolha **Fácil**, **Médio** ou **Difícil** e toque em **Jogar contra o bot**, ou jogue **Sozinho**. No Infinito e no Treino livre você também pode escolher o tamanho da mesa (**12, 16, 22 ou 24 cartas**), alternar entre quatro baralhos ilustrados (**Solar, Frutas, Oceano e Cosmos**), ativar uma **prévia inicial de 2 segundos** ou disputar em **2 Jogadores (local)** no mesmo aparelho. Cada par vale um ponto, mantém a vez e acumula combo ao vivo no placar.
 
 ### Encontre a palavra
 
-Toque em **Palavra**. Digite sem acentos, usando C para Ç. O teclado acompanha as pistas da grade. Verde indica a posição certa, amarelo indica outra posição e cinza indica que não resta nenhuma ocorrência daquela letra. A posição correta tem prioridade quando uma letra se repete. Palpites ausentes da lista ou repetidos não contam. Há uma dica por palavra. Usá-la reduz a pontuação, mas mantém a possibilidade de ganhar a estrela.
+Toque em **Palavra**. Digite sem acentos, usando C para Ç; as palavras acertadas exibem os acentos automaticamente na grade. O teclado acompanha as pistas. A dica revela uma posição diretamente na casa ativa e reduz a pontuação, mantendo a possibilidade de estrela. Nos ajustes você pode ativar o **Modo Difícil**, que exige reutilizar todas as pistas verdes e amarelas já descobertas. O sorteio do Infinito é independente do ciclo diário para nunca revelar palavras dos próximos dias.
 
 O jogo usa 714 respostas selecionadas e uma [lista maior de palpites em português brasileiro](assets.md#palavras). O Diário segue um ciclo sem repetição dentro desse conjunto. O Infinito muda a palavra a cada rodada. Os dois modos salvam até o palpite em edição.
 

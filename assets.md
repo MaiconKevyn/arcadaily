@@ -1,6 +1,15 @@
 # Arte do Clube Solar
 
-A ilustração de base das cinco opções no menu é a proposta 4 aprovada para o Clube Solar. O arquivo art/tiles.png conserva a arte de origem. Cada botão usa a área correspondente e mostra o estado atual da partida sobre ela. A fonte Fredoka é redistribuída com sua licença OFL. A tela usa a fonte local e controles vetoriais próprios.
+A identidade visual do Clube Solar usa ilustrações 3D táteis individuais em WebP otimizado (`art/card-*.webp` e `art/sunset.webp`) para todos os sete jogos e o cabeçalho panorâmico, mantendo proporção íntegra em qualquer tela sem recortes distorcidos. As cinco artes originais (*Echo, Solo, Mosaic, Prism, Pulse*) preservam as ilustrações da proposta 4 aprovada (limpas e sem textos ou botões embutidos), e as artes 3D de **Memória** e **Palavra** foram geradas na mesma paleta, iluminação quente mediterrânea e acabamento tátil suave. A fonte Fredoka é redistribuída com sua licença OFL. Os controles, selos, calendário e tabuleiros são vetoriais locais.
+
+## Memória e Palavra (artes 3D dos cards)
+
+- **card-memoria.webp:** Três cartas 3D arredondadas em leque suave (verso laranja com estrela dourada, verso azul-oceano com brilho e frente creme com coração coral 3D) sobre fundo creme quente uniforme (`#f9e8d0`), sem textos ou botões.
+- **card-palavra.webp:** Três blocos de letras 3D táteis arredondados em verde-turquesa (`S`), âmbar dourado (`O`) e coral (`L`) com relevo creme sobre fundo creme quente uniforme (`#f9e8d0`), sem textos extras ou botões.
+
+## Baralhos e formas internas
+
+A **Memória** conta com quatro baralhos vetoriais multicamada locais (*Clube Solar, Frutas, Oceano e Cosmos*, com 12 figuras cada), e o **Solo** conta com três conjuntos temáticos (*Clássico, Praia e Cosmos*) com centróides ajustados por silhueta. Todas as animações respeitam `prefers-reduced-motion` e os timbres são sintetizados localmente via Web Audio.
 
 O ícone do Android e o cenário sem texto foram gerados com a ferramenta de imagens integrada ao Codex, usando a proposta 4 como referência. Estes foram os pedidos finais.
 
